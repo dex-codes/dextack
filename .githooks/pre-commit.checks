@@ -1,0 +1,2 @@
+# dextack: fast checks before every commit (the secret scan always runs too).
+sh tools/lint-stack.sh

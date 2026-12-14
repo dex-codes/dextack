@@ -1,8 +1,11 @@
 <#
 dextack command line.
 
-  dextack init    Set up the current folder for AI agents
+  dextack init    Set up the current folder for AI agents (rules, context, git hooks)
+  dextack check   Run all of this repo's checks
+  dextack doctor  Check everything is set up and in sync
   dextack sync    Link skills and rules into every installed AI tool
+  dextack layer   Add, list or remove guardrail layers
   dextack where   Show where dextack lives
   dextack help    Show help
 #>
@@ -27,6 +30,7 @@ function Show-Help {
     Write-Host '  dextack layer add <folder> [name]   Add a folder of guardrails (rules and/or skills)'
     Write-Host '  dextack layer list                  Show guardrail layers and what they contain'
     Write-Host '  dextack layer remove <name>         Remove a guardrail layer'
+    Write-Host '  dextack doctor  Check everything is set up and in sync (here and in dextack)'
     Write-Host '  dextack where   Show where dextack lives'
     Write-Host '  dextack help    Show this help'
     Write-Host ''
@@ -195,7 +199,11 @@ function Install-Hooks([string]$Dir, $Facts) {
         Write-Warning "Hooks created but NOT active: this isn't a git repo yet. Run 'git init', then 'dextack init' again."
         return
     }
-    if ($top -ine $Dir.TrimEnd('\')) {
+    # Ask git whether we're at the root, rather than comparing paths: Windows can spell
+    # the same folder two ways (C:\Users\DEXTER~1 vs C:\Users\DexterAsis).
+    $prefix = ''
+    try { $prefix = "$(& git -C $Dir rev-parse --show-prefix 2>$null)" } catch { $prefix = '' }
+    if ($prefix.Trim()) {
         Write-Warning "Hooks created but NOT active: run 'dextack init' from the repo root ($top)."
         return
     }
@@ -207,7 +215,7 @@ function Install-Hooks([string]$Dir, $Facts) {
     } elseif ($cur) {
         Write-Warning "This repo already runs hooks from '$cur' (e.g. Husky), so dextack's hooks were NOT turned on. Call 'sh .githooks/run-checks.sh pre-commit' and '... pre-push' from your existing hooks."
     } else {
-        $gitHooks = ([string](& git -C $Dir rev-parse --git-path hooks)).Trim()
+        $gitHooks = ("$(& git -C $Dir rev-parse --git-path hooks)").Trim()
         if (-not [IO.Path]::IsPathRooted($gitHooks)) { $gitHooks = Join-Path $Dir $gitHooks }
         $custom = @(Get-ChildItem -LiteralPath $gitHooks -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.sample' })
         if ($custom.Count) {
@@ -222,6 +230,21 @@ function Install-Hooks([string]$Dir, $Facts) {
     try { & git -C $Dir add --chmod=+x -- .githooks/run-checks.sh .githooks/pre-commit .githooks/pre-push 2>$null | Out-Null }
     finally { $ErrorActionPreference = $eap }
     Write-Host '  staged the hook scripts as executable (for Mac/Linux teammates)'
+}
+
+function Invoke-Native([string]$Exe, [string[]]$Arguments) {
+    # Run a program with our own console or pipes, so its output passes straight through.
+    # (Windows PowerShell 5.1 turns a child's stderr into errors when its own output is
+    # captured, e.g. when an AI agent runs dextack, which would stop the script.)
+    $quoted = @($Arguments | ForEach-Object { if ($_ -eq '' -or $_ -match '\s') { '"' + $_ + '"' } else { $_ } })
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe
+    $psi.Arguments = $quoted -join ' '
+    $psi.UseShellExecute = $false
+    $psi.WorkingDirectory = (Get-Location).ProviderPath
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $p.WaitForExit()
+    return $p.ExitCode
 }
 
 function Get-GitSh {
@@ -245,8 +268,8 @@ function Invoke-Check {
     $failed = $false
     foreach ($stage in @('pre-commit', 'pre-push')) {
         Write-Host "== $stage checks (secret scan covers all tracked files) =="
-        & $sh $script.Replace('\', '/') $stage | Out-Host   # its messages go straight to the console
-        if ($LASTEXITCODE -ne 0) { $failed = $true }
+        $code = Invoke-Native $sh @($script.Replace('\', '/'), $stage)
+        if ($code -ne 0) { $failed = $true }
     }
     Write-Host ''
     if ($failed) { Write-Host 'dextack check: FAILED'; exit 1 }
@@ -311,7 +334,8 @@ function Invoke-Init {
         $L.Add('## Project context')
         $L.Add('- `context/now.md`: where this project stands right now. Read it before starting work; update it when something important changes.')
         $L.Add('- `context/inbox/`: saved email and chat threads about this project, newest first by file name.')
-        $L.Add('- Both are committed with the project: never put passwords, keys or personal data in them.')
+        $L.Add('- `context/enforced-rules.md` (if present): this project''s rules and what enforces each one. Read it before changing related code.')
+        $L.Add('- All of these are committed with the project: never put passwords, keys or personal data in them.')
         $L.Add('')
         $L.Add('## Checks (shift left)')
         $L.Add('- Before every commit, a git hook scans for secrets and runs the fast checks in `.githooks/pre-commit.checks`.')
@@ -369,8 +393,9 @@ function Invoke-Init {
 }
 
 function Invoke-Sync([string[]]$SyncArgs) {
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo 'sync.ps1') @SyncArgs | Out-Host
-    return $LASTEXITCODE
+    $ps = (Get-Command powershell -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $all = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $Repo 'sync.ps1')) + @($SyncArgs | Where-Object { $_ })
+    return (Invoke-Native $ps $all)
 }
 
 $LayersFile = Join-Path $Repo 'layers.json'
@@ -460,8 +485,120 @@ function Invoke-Layer([string[]]$A) {
     throw "Unknown command: dextack layer $sub. Use: add, list, remove."
 }
 
+function Invoke-Doctor {
+    $script:docProblems = 0
+    $script:docWarnings = 0
+    function Ok([string]$m)   { Write-Host "  [ok] $m" }
+    function Warn([string]$m) { Write-Host "  [--] $m"; $script:docWarnings++ }
+    function Bad([string]$m)  { Write-Host "  [!!] $m"; $script:docProblems++ }
+
+    $code = 0
+    $eap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'   # git and child processes report on stderr; that's not a crash
+    try {
+        Write-Host 'dextack doctor'
+        Write-Host ''
+        Write-Host 'dextack itself'
+        Ok "lives at $Repo"
+        if (Get-Command dextack -ErrorAction SilentlyContinue) { Ok "'dextack' command is on PATH" }
+        else { Bad "'dextack' isn't on PATH in this terminal: run sync.ps1, then open a new terminal" }
+        if ([Environment]::GetEnvironmentVariable('DEXTACK_HOME', 'User') -eq $Repo) { Ok 'DEXTACK_HOME is set' }
+        else { Bad 'DEXTACK_HOME is not set to this folder: run dextack sync' }
+        if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Bad 'git is not on PATH' }
+        elseif (Test-Path -LiteralPath (Join-Path $Repo '.git')) {
+            $dirty = @(& git -C $Repo status --porcelain 2>$null | Where-Object { $_ })
+            if ($dirty.Count) { Warn "$($dirty.Count) uncommitted change(s) in dextack: commit and push them so they're backed up" }
+            else { Ok 'no uncommitted changes' }
+            $ahead = "$(& git -C $Repo rev-list --count '@{u}..HEAD' 2>$null)"
+            if ($LASTEXITCODE -ne 0) { Warn "no upstream branch, so unpushed commits can't be checked" }
+            elseif ($ahead.Trim() -ne '0') { Warn "$($ahead.Trim()) commit(s) not pushed yet" }
+            else { Ok 'everything is pushed' }
+            $hp = "$(& git -C $Repo config --get core.hooksPath 2>$null)"
+            if ($hp.Trim() -eq '.githooks') { Ok "dextack's own checks are on" }
+            else { Bad "dextack's own checks are off: run dextack sync" }
+        }
+        if (Get-Command gitleaks -ErrorAction SilentlyContinue) { Ok 'gitleaks installed (stronger secret scanning)' }
+        else { Warn 'gitleaks not installed: hooks use the built-in secret patterns (fine, but gitleaks catches more)' }
+
+        Write-Host ''
+        Write-Host 'Tools (from a dry run of the sync)'
+        $dry = @(& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Repo 'sync.ps1') -WhatIf 2>&1 | ForEach-Object { "$_" })
+        $syncCode = $LASTEXITCODE
+        foreach ($line in @($dry | Where-Object { $_ -match '^[+-] ' })) { Write-Host "  $line" }
+        foreach ($w in @($dry | Where-Object { $_ -match '^WARNING:' })) { Warn ($w -replace '^WARNING:\s*', '') }
+        $pending = @($dry | Where-Object { $_ -match '^What if:' })
+        if ($syncCode -ne 0) {
+            Bad 'the sync dry run failed:'
+            foreach ($line in @($dry | Select-Object -Last 5)) { Write-Host "       $line" }
+        } elseif ($pending.Count) {
+            Bad "$($pending.Count) change(s) not applied yet: run dextack sync"
+            foreach ($p in @($pending | Select-Object -First 5)) { Write-Host "       $p" }
+        } else {
+            Ok 'skills, rules, links and PATH are all up to date'
+        }
+
+        Write-Host ''
+        Write-Host 'Guardrail layers'
+        $layers = @(Read-Layers)
+        if (-not $layers.Count) { Ok 'none configured' }
+        foreach ($l in $layers) {
+            $p = [Environment]::ExpandEnvironmentVariables($l.path)
+            if (Test-Path -LiteralPath $p -PathType Container) { Ok "$($l.name): $p" }
+            else { Bad "$($l.name): folder not found at $p, so its guardrails are NOT active" }
+        }
+
+        Write-Host ''
+        $here = (Get-Location).Path
+        $top = Get-GitTop $here
+        if (-not $top) {
+            Write-Host "This folder isn't a git repo, so there are no project checks to show."
+        } elseif ($top -ieq $Repo.TrimEnd('\')) {
+            Write-Host 'This folder is dextack itself (checked above).'
+        } else {
+            Write-Host "This project ($top)"
+            $agents = Join-Path $top 'AGENTS.md'
+            if (Test-Path -LiteralPath $agents) {
+                $todos = @(Select-String -LiteralPath $agents -Pattern 'TODO' -SimpleMatch).Count
+                if ($todos) { Warn "AGENTS.md has $todos TODO(s): run /init-project in your AI tool" } else { Ok 'AGENTS.md filled in' }
+            } else { Bad "no AGENTS.md: run 'dextack init' in $top" }
+            if (Test-Path -LiteralPath (Join-Path $top '.githooks\run-checks.sh')) {
+                $hp = "$(& git -C $top config --get core.hooksPath 2>$null)"
+                if ($hp.Trim() -eq '.githooks') { Ok 'git hooks on' }
+                else { Bad "git hooks are installed but off: run 'dextack init' in $top" }
+                foreach ($c in @('pre-commit.checks', 'pre-push.checks')) {
+                    $cf = Join-Path $top ".githooks\$c"
+                    $cmds = @()
+                    if (Test-Path -LiteralPath $cf) { $cmds = @(Get-Content -LiteralPath $cf | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith('#') }) }
+                    if ($cmds.Count) { Ok "$c runs $($cmds.Count) command(s)" }
+                    else { Warn "$c has no commands yet, so only the secret scan runs: run /init-project to fill it in" }
+                }
+            } else { Bad "no git hooks: run 'dextack init' in $top" }
+            if (Test-Path -LiteralPath (Join-Path $top 'context\now.md')) { Ok 'project context present' }
+            else { Warn "no context\now.md: run 'dextack init' in $top" }
+            $verify = @(Get-ChildItem -LiteralPath (Join-Path $top '.agents\skills') -Directory -Filter 'verify-*' -ErrorAction SilentlyContinue)
+            if ($verify.Count) { Ok "verify skill: $($verify[0].Name)" }
+            else { Warn 'no verify skill: consider /create-verify if this project has an app or service' }
+        }
+
+        Write-Host ''
+        if ($script:docProblems) {
+            Write-Host "doctor: $($script:docProblems) problem(s) to fix, $($script:docWarnings) suggestion(s)"
+            $code = 1
+        } else {
+            Write-Host "doctor: healthy, $($script:docWarnings) suggestion(s)"
+        }
+    } catch {
+        Write-Host ''
+        Write-Host ("doctor: stopped by an internal error at tools\dextack.ps1 line {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, $_.Exception.Message)
+        Write-Host 'Please report this; the checks above it are still valid.'
+        $code = 2
+    } finally { $ErrorActionPreference = $eap }
+    exit $code
+}
+
 switch ($Command.ToLowerInvariant()) {
     'init'  { Invoke-Init }
+    'doctor' { Invoke-Doctor }
     'check' { Invoke-Check }
     'sync'  { exit (Invoke-Sync $Rest) }
     'layer' { Invoke-Layer $Rest }

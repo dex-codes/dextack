@@ -1,6 +1,6 @@
 ---
 name: recall
-description: Rebuild Dex's current working context on a topic (or overall) from his personal context notes, saved threads and git history, and hand back a short current-state brief. Use for "recall", "catch me up", "where did I leave off", "what am I working on", or before resuming work.
+description: Rebuild the user's current working context on a topic (or overall) from project and personal context notes, saved threads and git history, and hand back a short current-state brief. Use for "recall", "catch me up", "where did I leave off", "what am I working on", or before resuming work.
 ---
 
 # recall
@@ -15,10 +15,10 @@ DEXTACK_HOME is the path given at the top of the global rules (AGENTS.md).
    - `context/now.md`: where the project stands.
    - `context/inbox/`: saved threads about the project. Newest first (by file name or date), only those matching the topic.
    - Its `AGENTS.md`, `git log` for the last 7 days, open branches, uncommitted changes, and open PRs if a GitHub CLI is available and signed in.
-2. **Dex's personal context**, for anything across projects or not tied to one:
+2. **The user's personal context**, for anything across projects or not tied to one:
    - `DEXTACK_HOME/context/now.md`: overall priorities, people, deadlines.
    - `DEXTACK_HOME/context/inbox/`: personal saved threads.
-3. Any other repo Dex names (use its `context/` folder too, if it has one).
+3. Any other repo the user names (use its `context/` folder too, if it has one).
 
 If the project has no `context/` folder, suggest `dextack init`.
 
@@ -36,6 +36,6 @@ If the project has no `context/` folder, suggest `dextack init`.
 - **Problems:** at most 5 recurring ones, including anything tried that didn't work.
 - **Next move:** the single most useful next action.
 
-Keep it to one screen. Never copy anything from Dex's personal context (DEXTACK_HOME/context) into a project, commit or message.
+Keep it to one screen. Never copy anything from the user's personal context (DEXTACK_HOME/context) into a project, commit or message.
 
 If you found something important that `context/now.md` in the project doesn't reflect (a decision, a new blocker), offer to update it.

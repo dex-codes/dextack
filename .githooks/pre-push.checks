@@ -1,0 +1,4 @@
+# dextack: full checks before every push.
+sh tools/lint-stack.sh
+sh tools/test-hooks.sh
+sh tools/test-powershell.sh

@@ -6,7 +6,8 @@
 4. If two fixes built on the same assumption have failed, stop and test that assumption directly.
 5. Make the smallest fix at the root cause. Don't add guards that hide the symptom.
 6. Prove it: the reproduction now passes, and the existing tests still pass.
-7. Shift left: ask why the existing checks didn't catch this. If a test, type, lint rule or check would have, add it, so this class of bug fails at commit time next time.
+7. Shift left: ask why the existing checks didn't catch this. If a test, type, lint rule or check would have, add it, so this class of bug fails at commit time next time. If this kind of bug has happened before, use the **correct** skill.
 8. Check nearby: could the same cause break anything else? Note it.
 9. Run `dextack check` and fix everything it reports. Never use `--no-verify`.
-10. Commit in small, clearly described steps. Don't push without Dex's go-ahead.
+10. Run the **review** skill (Standard) on the diff and fix every proven finding.
+11. Commit in small, clearly described steps. Don't push without the user's go-ahead.

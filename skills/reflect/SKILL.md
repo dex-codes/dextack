@@ -1,6 +1,6 @@
 ---
 name: reflect
-description: After a task, capture what was learned as a concrete edit to Dex's stack (AGENTS.md principles, a dex-mode playbook, or a new skill) in the dextack repo. Use for "reflect", "save that lesson", "remember to do it this way", or when the same correction has come up twice.
+description: After a task, capture what was learned as a concrete edit to the user's stack (AGENTS.md principles, a dex-mode playbook, or a new skill) in the dextack repo. Use for "reflect", "save that lesson", "remember to do it this way", or when the same correction has come up twice.
 ---
 
 # reflect
@@ -16,9 +16,9 @@ DEXTACK_HOME is the path given at the top of the global rules (AGENTS.md). Edit 
    - a new playbook, if this is a new kind of task that will recur
    - a principle in `AGENTS.md` (only if it applies to almost every task)
 3. Make the edit. Keep it short. If an existing line already covers it, sharpen that line instead of adding a new one.
-4. Show Dex the change as a diff with a one-line reason.
+4. Show the user the change as a diff with a one-line reason.
 5. If you added or removed a skill folder, or changed AGENTS.md, run the sync now:
    `dextack sync` (or, if that isn't found, `powershell -ExecutionPolicy Bypass -File "<DEXTACK_HOME>\sync.ps1"`).
-   Let the tool ask Dex for permission as normal. If you can't run commands, give him that exact line to paste.
+   Let the tool ask the user for permission as normal. If you can't run commands, give them that exact line to paste.
    Skip this for edits inside an existing skill or playbook: those are live already.
-6. Offer to commit the change with a one-line message. Never push unless Dex asks.
+6. Offer to commit the change with a one-line message. Never push unless the user asks.

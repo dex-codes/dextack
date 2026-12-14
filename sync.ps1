@@ -240,6 +240,20 @@ if ([Environment]::GetEnvironmentVariable('DEXTACK_HOME', 'User') -ne $Repo -and
     [Environment]::SetEnvironmentVariable('DEXTACK_HOME', $Repo, 'User')
 }
 
+# Turn on dextack's own checks (stack linter, hook tests, PowerShell tests) for commits to this repo.
+if (Test-Path -LiteralPath (Join-Path $Repo '.githooks\pre-commit')) {
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try {
+        $hp = "$(& git -C $Repo config --get core.hooksPath 2>$null)"
+        if ($hp.Trim() -ne '.githooks' -and $PSCmdlet.ShouldProcess($Repo, "Turn on dextack's own checks (git config core.hooksPath .githooks)")) {
+            & git -C $Repo config core.hooksPath .githooks
+            Write-Host "  turned on dextack's own checks for commits and pushes"
+        }
+    } catch {
+        Write-Warning "Couldn't turn on dextack's own checks (is git installed?): $($_.Exception.Message)"
+    } finally { $ErrorActionPreference = $eap }
+}
+
 # Guardrail layers
 $Layers = @(Get-Layers)
 if ($Layers.Count) {
