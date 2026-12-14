@@ -14,5 +14,7 @@ Make this project's `AGENTS.md` accurate and useful to any AI agent. It describe
 5. Conventions: only what the code and history actually show (naming, test locations, branch and commit style). Don't invent rules.
 6. "Don't": anything risky you spotted, such as generated files, migrations, production config or secrets.
 7. Keep the whole file under about 80 lines: it's loaded on every turn. Remove the "Created by dextack init" comment when done.
-8. If `context/now.md` is still the blank template, fill in what you can confirm from the repo (goal, what's in progress from open branches and recent commits) and leave the rest for Dex.
-9. Show Dex the result in one message with anything you couldn't verify listed first. Don't commit unless he asks.
+8. **Checks (shift left).** Make `.githooks/pre-commit.checks` hold the project's fast checks (lint, format check, type check) and `.githooks/pre-push.checks` hold the full ones (build, tests). Read the CI config (`.github/workflows/`, `cloudbuild.yaml`, `azure-pipelines.yml`, etc.) and make `pre-push.checks` run the same things CI does, as local commands. Run `dextack check`. If existing code fails a check, list the failures for Dex rather than silently removing the check.
+9. If the project's AGENTS.md has no "Checks" section (older projects), add one explaining the hooks and `dextack check`.
+10. If `context/now.md` is still the blank template, fill in what you can confirm from the repo (goal, what's in progress from open branches and recent commits) and leave the rest for Dex.
+11. Show Dex the result in one message with anything you couldn't verify listed first. Don't commit unless he asks.

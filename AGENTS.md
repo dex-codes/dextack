@@ -28,6 +28,13 @@ Project-specific details (how to build, test, who's involved) live in that proje
 6. **Don't block on me.** Keep going, show the result, and let me correct course after. Stop and ask only for things that can't be undone (deleting, sending, publishing, pushing, spending money).
 7. **Keep the main thread clean.** Send bulky reading and searching to subagents (if the tool has them) and bring back summaries, not raw dumps.
 8. **Encode lessons, don't just remember them.** When a mistake repeats, fix it with a test, check, script or a skill/playbook edit, not just a note.
+9. **Shift left.** Catch problems at the earliest, cheapest point:
+   - Before building: write down acceptance criteria (how we'll know it's right). Confirm them with me if they're unclear or the work is big.
+   - While building: write or update tests alongside the code, not after.
+   - Before every commit: the project's git hooks scan for secrets and run fast checks. Before every push: full checks that match CI.
+   - Before saying "done" or opening a PR: run `dextack check` in the repo and fix everything it reports.
+   - Never bypass checks (`git commit --no-verify`, skipping or deleting tests, loosening lint rules) without my explicit OK. Fix the cause.
+   - If a project has no hooks yet (no `.githooks/` folder), run `dextack init` in its root, or ask me to.
 
 ## How to talk to me
 - Plain English, short sentences, British spelling. Lead with the answer or result.

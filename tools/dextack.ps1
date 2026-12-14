@@ -19,7 +19,9 @@ function Show-Help {
     Write-Host ''
     Write-Host 'dextack - your portable AI working stack'
     Write-Host ''
-    Write-Host '  dextack init    Set up this folder for AI agents (AGENTS.md, CLAUDE.md, context\)'
+    Write-Host '  dextack init    Set up this folder for AI agents (AGENTS.md, CLAUDE.md, context\,'
+    Write-Host '                  and git hooks: secret scan + checks before commit and push)'
+    Write-Host '  dextack check   Run all of this repo''s checks now (do this before a PR)'
     Write-Host '  dextack sync    Link your skills and rules into every installed AI tool'
     Write-Host '                  (add -WhatIf to preview, -All to include tools not installed yet)'
     Write-Host '  dextack layer add <folder> [name]   Add a folder of guardrails (rules and/or skills)'
@@ -40,7 +42,7 @@ function Test-InGitRepo([string]$Dir) {
 }
 
 function Get-ProjectFacts([string]$Dir) {
-    $f = @{ Stack = @(); Install = $null; Build = $null; Run = $null; Test = $null; Lint = $null; Notes = @() }
+    $f = @{ Stack = @(); Install = $null; Build = $null; Run = $null; Test = $null; Lint = $null; Fast = @(); Notes = @() }
 
     function Has([string]$Name) { Test-Path -LiteralPath (Join-Path $Dir $Name) }
 
@@ -62,6 +64,7 @@ function Get-ProjectFacts([string]$Dir) {
         foreach ($s in @('dev', 'start', 'serve')) { if (-not $f.Run -and $scripts -contains $s) { $f.Run = "$runner $s" } }
         if ($scripts -contains 'test') { $f.Test = "$runner test" }
         foreach ($s in @('lint', 'check', 'typecheck', 'format')) { if (-not $f.Lint -and $scripts -contains $s) { $f.Lint = "$runner $s" } }
+        foreach ($s in @('lint', 'typecheck', 'type-check', 'check', 'format:check')) { if ($scripts -contains $s) { $f.Fast += "$runner $s" } }
         if ($scripts.Count) { $f.Notes += 'package.json scripts: ' + ($scripts -join ', ') }
     }
 
@@ -91,6 +94,10 @@ function Get-ProjectFacts([string]$Dir) {
         else                             { $i = 'pip install -e .';                $t = 'pytest' }
         if (-not $f.Install) { $f.Install = $i }
         if (-not $f.Test -and ((Has 'tests') -or (Has 'pytest.ini') -or (Has 'conftest.py'))) { $f.Test = $t }
+        if ((Has 'pyproject.toml') -and ([IO.File]::ReadAllText((Join-Path $Dir 'pyproject.toml')) -match '\[tool\.ruff')) {
+            $f.Fast += 'ruff check .'
+            if (-not $f.Lint) { $f.Lint = 'ruff check .' }
+        }
     }
 
     # Go / Rust
@@ -98,6 +105,7 @@ function Get-ProjectFacts([string]$Dir) {
         $f.Stack += 'Go'
         if (-not $f.Build) { $f.Build = 'go build ./...' }
         if (-not $f.Test)  { $f.Test  = 'go test ./...' }
+        $f.Fast += 'go vet ./...'
     }
     if (Has 'Cargo.toml') {
         $f.Stack += 'Rust'
@@ -126,6 +134,126 @@ function Format-Command([string]$Label, $Value) {
     return "- ${Label}: TODO"
 }
 
+function Get-GitTop([string]$Dir) {
+    $top = $null
+    try { $top = & git -C $Dir rev-parse --show-toplevel 2>$null } catch { $top = $null }
+    if (-not $top -or $LASTEXITCODE -ne 0) { return $null }
+    return ([string]$top).Trim().Replace('/', '\').TrimEnd('\')
+}
+
+function Write-LfFile([string]$Path, [string]$Text) {
+    [IO.File]::WriteAllText($Path, $Text.Replace("`r`n", "`n"), $Utf8)
+}
+
+function Install-Hooks([string]$Dir, $Facts) {
+    $hooks = Join-Path $Dir '.githooks'
+    $tpl   = Join-Path $PSScriptRoot 'templates\githooks'
+    if (-not (Test-Path -LiteralPath $hooks)) { New-Item -ItemType Directory -Path $hooks | Out-Null }
+
+    $created = @()
+    foreach ($n in @('run-checks.sh', 'pre-commit', 'pre-push')) {
+        $dst = Join-Path $hooks $n
+        if (Test-Path -LiteralPath $dst) { continue }
+        Write-LfFile $dst ([IO.File]::ReadAllText((Join-Path $tpl $n)))
+        $created += $n
+    }
+
+    $pc = Join-Path $hooks 'pre-commit.checks'
+    if (-not (Test-Path -LiteralPath $pc)) {
+        $lines = @('# Fast checks before every commit: one command per line, # for comments.',
+                   '# Keep these quick (lint, format check, type check). The secret scan always runs too.')
+        $fast = @($Facts.Fast | Select-Object -Unique)
+        if ($fast.Count) { $lines += $fast } else { $lines += '# TODO: add your lint / type-check command, e.g. npm run lint' }
+        Write-LfFile $pc (($lines -join "`n") + "`n")
+        $created += 'pre-commit.checks'
+    }
+    $pp = Join-Path $hooks 'pre-push.checks'
+    if (-not (Test-Path -LiteralPath $pp)) {
+        $lines = @('# Full checks before every push: these should match what CI runs.',
+                   '# One command per line, # for comments.')
+        $full = @(@($Facts.Build, $Facts.Test) | Where-Object { $_ })
+        if ($full.Count) { $lines += $full } else { $lines += '# TODO: add your build and test commands, e.g. npm test' }
+        Write-LfFile $pp (($lines -join "`n") + "`n")
+        $created += 'pre-push.checks'
+    }
+    if ($created.Count) { Write-Host ('  created .githooks\ (' + ($created -join ', ') + ')') } else { Write-Host '  .githooks\ already set up.' }
+
+    # Hook scripts must keep LF line endings on every machine.
+    $ga = Join-Path $Dir '.gitattributes'
+    $gaText = ''
+    if (Test-Path -LiteralPath $ga) { $gaText = [IO.File]::ReadAllText($ga) }
+    if ($gaText -notmatch '(?m)^\.githooks/\*\* text eol=lf') {
+        $sep = ''
+        if ($gaText -and -not $gaText.EndsWith("`n")) { $sep = "`n" }
+        [IO.File]::WriteAllText($ga, $gaText + $sep + ".githooks/** text eol=lf`n", $Utf8)
+        Write-Host '  updated .gitattributes (hooks keep LF line endings)'
+    }
+
+    # Turn the hooks on.
+    $top = Get-GitTop $Dir
+    if (-not $top) {
+        Write-Warning "Hooks created but NOT active: this isn't a git repo yet. Run 'git init', then 'dextack init' again."
+        return
+    }
+    if ($top -ine $Dir.TrimEnd('\')) {
+        Write-Warning "Hooks created but NOT active: run 'dextack init' from the repo root ($top)."
+        return
+    }
+    $cur = $null
+    try { $cur = & git -C $Dir config --get core.hooksPath 2>$null } catch { $cur = $null }
+    if ($cur) { $cur = ([string]$cur).Trim() }
+    if ($cur -eq '.githooks') {
+        Write-Host '  git hooks already on'
+    } elseif ($cur) {
+        Write-Warning "This repo already runs hooks from '$cur' (e.g. Husky), so dextack's hooks were NOT turned on. Call 'sh .githooks/run-checks.sh pre-commit' and '... pre-push' from your existing hooks."
+    } else {
+        $gitHooks = ([string](& git -C $Dir rev-parse --git-path hooks)).Trim()
+        if (-not [IO.Path]::IsPathRooted($gitHooks)) { $gitHooks = Join-Path $Dir $gitHooks }
+        $custom = @(Get-ChildItem -LiteralPath $gitHooks -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.sample' })
+        if ($custom.Count) {
+            Write-Warning ("This repo has its own hooks in .git\hooks (" + (($custom | ForEach-Object { $_.Name }) -join ', ') + "). Turning on .githooks would disable them, so it was skipped. Move them into .githooks\, then run: git config core.hooksPath .githooks")
+        } else {
+            & git -C $Dir config core.hooksPath .githooks
+            Write-Host '  turned on git hooks: secret scan + fast checks before commit, full checks before push'
+        }
+    }
+    # Record the executable bit so the hooks also run for Mac/Linux teammates.
+    $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # git's CRLF notices on stderr are not errors
+    try { & git -C $Dir add --chmod=+x -- .githooks/run-checks.sh .githooks/pre-commit .githooks/pre-push 2>$null | Out-Null }
+    finally { $ErrorActionPreference = $eap }
+    Write-Host '  staged the hook scripts as executable (for Mac/Linux teammates)'
+}
+
+function Get-GitSh {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git) {
+        $gitRoot = Split-Path -Parent (Split-Path -Parent $git.Source)
+        foreach ($c in @("$gitRoot\bin\sh.exe", "$gitRoot\usr\bin\sh.exe")) { if (Test-Path -LiteralPath $c) { return $c } }
+    }
+    $sh = Get-Command sh -ErrorAction SilentlyContinue
+    if ($sh) { return $sh.Source }
+    throw "Couldn't find sh.exe from Git for Windows. Is Git installed?"
+}
+
+function Invoke-Check {
+    $top = Get-GitTop (Get-Location).Path
+    if (-not $top) { throw 'Not inside a git repository.' }
+    $script = Join-Path $top '.githooks\run-checks.sh'
+    if (-not (Test-Path -LiteralPath $script)) { throw "No dextack checks in this repo. Run 'dextack init' in $top first." }
+    $sh = Get-GitSh
+    $env:DEXTACK_CHECK_ALL = '1'
+    $failed = $false
+    foreach ($stage in @('pre-commit', 'pre-push')) {
+        Write-Host "== $stage checks (secret scan covers all tracked files) =="
+        & $sh $script.Replace('\', '/') $stage | Out-Host   # its messages go straight to the console
+        if ($LASTEXITCODE -ne 0) { $failed = $true }
+    }
+    Write-Host ''
+    if ($failed) { Write-Host 'dextack check: FAILED'; exit 1 }
+    Write-Host 'dextack check: all passed'
+    exit 0
+}
+
 function Invoke-Init {
     $dir = (Get-Location).Path
     if ($dir.TrimEnd('\') -ieq $Repo.TrimEnd('\')) {
@@ -138,10 +266,13 @@ function Invoke-Init {
     Write-Host "dextack init: $dir"
     if (-not (Test-InGitRepo $dir)) { Write-Warning "Not a git repository yet. Run 'git init' if this project should be one." }
 
+    $f = Get-ProjectFacts $dir
     if (Test-Path -LiteralPath $agents) {
         Write-Host '  AGENTS.md already exists - left as it is.'
+        if ([IO.File]::ReadAllText($agents) -notmatch '\.githooks') {
+            Write-Host "  (Tip: ask your agent to add a '## Checks' section about .githooks and 'dextack check' to it.)"
+        }
     } else {
-        $f = Get-ProjectFacts $dir
         $L = New-Object System.Collections.Generic.List[string]
         $L.Add("# $name")
         $L.Add('')
@@ -181,6 +312,12 @@ function Invoke-Init {
         $L.Add('- `context/now.md`: where this project stands right now. Read it before starting work; update it when something important changes.')
         $L.Add('- `context/inbox/`: saved email and chat threads about this project, newest first by file name.')
         $L.Add('- Both are committed with the project: never put passwords, keys or personal data in them.')
+        $L.Add('')
+        $L.Add('## Checks (shift left)')
+        $L.Add('- Before every commit, a git hook scans for secrets and runs the fast checks in `.githooks/pre-commit.checks`.')
+        $L.Add('- Before every push, it runs the full checks in `.githooks/pre-push.checks`. These must match what CI runs.')
+        $L.Add('- Run `dextack check` (or `sh .githooks/run-checks.sh pre-push`) before saying work is done or opening a PR.')
+        $L.Add('- Never bypass the hooks (`--no-verify`) unless the owner explicitly says so. Fix the cause instead.')
         [IO.File]::WriteAllText($agents, (($L -join "`r`n") + "`r`n"), $Utf8)
         Write-Host '  created AGENTS.md'
         if ($f.Stack.Count) { Write-Host ('  detected: ' + ($f.Stack -join ', ')) }
@@ -224,9 +361,11 @@ function Invoke-Init {
         Write-Host '  created context\inbox\'
     }
 
+    Install-Hooks $dir $f
+
     Write-Host ''
     Write-Host 'Next: in your AI tool, run /init-project (or say "use the init-project skill")'
-    Write-Host 'to fill in the TODOs, then check AGENTS.md and commit it.'
+    Write-Host 'to fill in the TODOs and check commands, then review and commit.'
 }
 
 function Invoke-Sync([string[]]$SyncArgs) {
@@ -323,6 +462,7 @@ function Invoke-Layer([string[]]$A) {
 
 switch ($Command.ToLowerInvariant()) {
     'init'  { Invoke-Init }
+    'check' { Invoke-Check }
     'sync'  { exit (Invoke-Sync $Rest) }
     'layer' { Invoke-Layer $Rest }
     'layers' { Invoke-Layer @('list') }

@@ -40,11 +40,31 @@ The first run also adds the `dextack` command to your PATH. Open a new terminal 
 | `dextack init` | Run inside any project. Creates `AGENTS.md` (with build/test commands it can detect), a `CLAUDE.md` pointing at it, and `context/now.md` + `context/inbox/` for that project. All are committed with the project's own git. Never overwrites existing files. Then run `/init-project` in your AI tool to fill in the rest. |
 
 **Two kinds of context:** each project's `context/` is committed with that project and shared with anyone who has repo access. The `context/` folder in this repo is your private, cross-project notes and is never committed.
+| `dextack check` | Runs all of the current repo's checks now: secret scan over every tracked file, fast checks, full checks. Use before a PR. |
 | `dextack sync` | Same as running `sync.ps1`. Accepts `-WhatIf` and `-All`. |
 | `dextack layer add <folder> [name]` | Adds a folder of organisation or client guardrails. Then syncs. |
 | `dextack layer list` | Shows your guardrail layers, in priority order, and what each contains. |
 | `dextack layer remove <name>` | Removes a layer. Then syncs. |
 | `dextack where` | Prints where dextack lives. |
+
+## Shift left (on by default)
+
+Problems get caught at the earliest, cheapest step:
+
+| When | What happens | Enforced by |
+|---|---|---|
+| Before building | Agent writes acceptance criteria, confirms if unclear | `AGENTS.md` principle 9, feature/bug-fix playbooks |
+| While building | Tests written alongside the code (bugs start as a failing test) | Playbooks |
+| Every commit | Secret scan + fast checks (lint, type check); commit blocked on failure | Git hook from `dextack init` |
+| Every push | Full checks (build, tests) matching CI; push blocked on failure | Git hook from `dextack init` |
+| Before "done" / PR | `dextack check` across the whole repo | Playbooks, project `AGENTS.md` |
+
+`dextack init` puts the hooks in the project's `.githooks/` folder (committed, so the team shares them) and turns them on with `git config core.hooksPath .githooks`. The commands they run are in `.githooks/pre-commit.checks` and `.githooks/pre-push.checks`: one per line, filled in from what `init` detects, then checked against CI by `/init-project`.
+
+- **Teammates:** after cloning, run `git config core.hooksPath .githooks` once (or `dextack init` if they use dextack).
+- **Secret scan:** uses [gitleaks](https://github.com/gitleaks/gitleaks) if installed, otherwise a built-in scan for keys, tokens, private keys, passwords and files like `.env` or `*.pem`. A false positive can be marked by adding `dextack:allow` to that line.
+- **Existing hooks:** if a repo already uses Husky or its own hooks, `init` leaves them alone and tells you how to call dextack's checks from them.
+- **Bypassing:** `git commit --no-verify` skips the hooks. Agents are told never to do this without your explicit OK.
 
 ## Guardrail layers
 

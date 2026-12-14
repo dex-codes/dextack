@@ -31,13 +31,14 @@ Say which playbook you picked in one line.
 ## 3. Work the checklist
 
 - Copy the playbook's steps into the tool's todo/task list if it has one; otherwise keep the list in your reply and update it as you go.
-- Apply the principles in AGENTS.md at every step, especially "prove it works" before you call anything done.
+- Apply the principles in AGENTS.md at every step, especially "shift left" and "prove it works".
+- For any code change: if the repo has no `.githooks/` folder, run `dextack init` in its root first (or ask Dex). Before you call code work done, run `dextack check` and fix what it reports.
 - Use subagents for bulk reading or parallel attempts if the tool supports them; otherwise do it inline.
 
 ## 4. Finish
 
 Reply with:
 - **Result:** what came out of it, in a few lines.
-- **Proof:** how you checked it actually works.
+- **Proof:** how you checked it actually works, including the `dextack check` result for code changes.
 - **Needs you:** any decision or irreversible step waiting on Dex (or "nothing").
 - **Next:** one useful next step, if there is a real one.
