@@ -1,0 +1,4 @@
+#!/bin/sh
+# dextack command for Git Bash. The real logic is in ../tools/dextack.ps1
+here="$(cd "$(dirname "$0")" && pwd)"
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$here/../tools/dextack.ps1")" "$@"

@@ -1,0 +1,16 @@
+# Work content stays on this computer only
+context/now.md
+context/inbox/
+
+# Backups sync.ps1 makes of tool rule files
+*.bak-dextack
+
+# Machine-specific: your guardrail layer paths and the links sync.ps1 made
+layers.json
+.dextack-links.json
+
+# OS / editor noise
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/

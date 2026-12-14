@@ -1,0 +1,6 @@
+{
+  "layers": [
+    { "name": "ptsg", "path": "C:\\path\\to\\ptsg-ai-guardrails" },
+    { "name": "client-x", "path": "%USERPROFILE%\\OneDrive\\Client X\\ai-rules" }
+  ]
+}
