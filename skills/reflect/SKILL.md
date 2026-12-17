@@ -15,7 +15,7 @@ DEXTACK_HOME is the path given at the top of the global rules (AGENTS.md). Edit 
    - a step in the relevant playbook in `skills/dex-mode/playbooks/`
    - a new playbook, if this is a new kind of task that will recur
    - a principle in `AGENTS.md` (only if it applies to almost every task)
-3. Make the edit. Keep it short. If an existing line already covers it, sharpen that line instead of adding a new one.
+3. For a skill or playbook, follow `../dex-mode/playbooks/author-skill.md` from the first trial through verification. Keep the edit short. If an existing line already covers it, sharpen that line instead of adding a new one.
 4. Show the user the change as a diff with a one-line reason.
 5. If you added or removed a skill folder, or changed AGENTS.md, run the sync now:
    `dextack sync` (or, if that isn't found, `powershell -ExecutionPolicy Bypass -File "<DEXTACK_HOME>\sync.ps1"`).

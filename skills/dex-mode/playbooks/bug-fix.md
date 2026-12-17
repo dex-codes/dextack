@@ -8,6 +8,5 @@
 6. Prove it: the reproduction now passes, and the existing tests still pass.
 7. Shift left: ask why the existing checks didn't catch this. If a test, type, lint rule or check would have, add it, so this class of bug fails at commit time next time. If this kind of bug has happened before, use the **correct** skill.
 8. Check nearby: could the same cause break anything else? Note it.
-9. Run `dextack check` and fix everything it reports. Never use `--no-verify`.
-10. Run the **review** skill (Standard) on the diff and fix every proven finding.
-11. Commit in small, clearly described steps. Don't push without the user's go-ahead.
+9. Follow **dex-mode** section 4 (Code checks), including review and reruns after edits.
+10. Commit in small, clearly described steps on a non-main branch. Committing to main or pushing needs the user's explicit OK.

@@ -12,12 +12,12 @@ Built on two open standards, so nothing here is tied to one vendor:
 AGENTS.md            about me, principles, what needs my OK, effort levels (copied into every tool's rules)
 skills/
   dex-mode/          entry point: picks a playbook and works through it
-    playbooks/       investigate, bug-fix, feature, write-update, reply
+    playbooks/       investigation, design, coding, writing, parallel work, supervision, handover and skill authoring
   recall/            rebuild my current context on a topic
   review/            proof-only review of code, plans and documents
   check-the-number/  vet any figure before it's reported or acted on
   correct/           make a repeated mistake in a project impossible
-  create-verify/     give a project a scripted way to prove its app works
+  create-verify/     create or maintain a project's scripted verification journeys
   init-project/      fill in a project's AGENTS.md after `dextack init`
   reflect/           turn a lesson into an edit to this stack
 context/             my private notes (now.md, inbox/); never committed
@@ -28,10 +28,16 @@ tools/               the command's code, templates, and dextack's own tests
 sync.ps1             links everything into each installed tool
 ```
 
+## Choosing a workflow
+
+Start with [dex-mode](skills/dex-mode/SKILL.md). For example, ask it to compare designs before coding, monitor a local build to completion or pause with a handover. Use [recall](skills/recall/SKILL.md) to resume. It checks what changed since the last session. For an outdated test journey, use [create-verify](skills/create-verify/SKILL.md) to diagnose the failure before updating the steps.
+
+When changing the stack, follow [author-skill](skills/dex-mode/playbooks/author-skill.md). The linter checks that every skill and playbook has an example in [skill trials](tools/skill-cases.md). Use the prompts there to test how a reader follows the instructions. A passing lint run establishes coverage only.
+
 ## Setup (once per computer)
 
 ```powershell
-cd "C:\AG Projects\dextack"
+# From the root of this checkout
 powershell -ExecutionPolicy Bypass -File .\sync.ps1
 ```
 
@@ -63,13 +69,14 @@ Add `-WhatIf` to preview without changing anything, or `-All` to set up tools yo
 | Before building | Acceptance criteria written, confirmed if unclear | Principle 9, playbooks |
 | While building | Tests written alongside the code; bugs start as a failing test | Playbooks |
 | Every commit | Secret scan + fast checks (lint, type check); commit blocked on failure | Git hook from `dextack init` |
-| Every push | Full checks matching CI (build, tests); push blocked on failure | Git hook from `dextack init` |
+| Every push | Scan the tracked working tree and run full checks matching CI (build, tests). Failure blocks the push. | Git hook from `dextack init` |
 | Before "done" / PR | `dextack check`, then the **review** skill | Playbooks, project AGENTS.md |
 | Same mistake twice | Turned into a check the hooks run | **correct** skill |
 
 The hooks live in each project's `.githooks/` folder (committed, so the team shares them), and their commands are in `.githooks/pre-commit.checks` and `.githooks/pre-push.checks`.
 
 - **Teammates:** after cloning, run `git config core.hooksPath .githooks` once (or `dextack init` if they use dextack).
+- **Existing projects** keep their installed runner. Compare `.githooks/run-checks.sh` with the [current template](tools/templates/githooks/run-checks.sh) before adopting changes. The working tree scan does not inspect outgoing commit history.
 - **Secret scan:** uses [gitleaks](https://github.com/gitleaks/gitleaks) if installed, otherwise built-in patterns for keys, tokens, private keys, passwords and files like `.env` or `*.pem`. Mark a false positive by adding `dextack:allow` to that line.
 - **Existing hooks:** if a repo already uses Husky or its own hooks, `init` leaves them alone and tells you how to call dextack's checks from them.
 - **Bypassing:** `git commit --no-verify` skips the hooks. Agents are told never to do this without your explicit OK.

@@ -1,0 +1,8 @@
+# Playbook: write or improve a skill
+
+1. Identify the recurring request and the observable result. Find the closest existing skill or playbook. Prefer a small edit when the trigger and outcome already fit. Follow the target project's conventions and guardrails.
+2. Before editing, write a matching prompt, a similar prompt that should route elsewhere and a case with missing evidence or permission. Record the expected route, action and stopping point. Try them against the current instructions and keep the failing example.
+3. Make the smallest change. For a new skill, match the folder and frontmatter name, give the description concrete triggers, and specify inputs, steps, permission boundaries and proof. Link supporting files by relative path. Keep shared instructions tool-neutral. Avoid duplicating rules that already have an owner.
+4. In dextack, register a new skill in AGENTS.md or a playbook in the router. Add or update examples in tools/skill-cases.md. Keep the existing size limits. Follow the global sync rule after registration changes.
+5. Replay the prompts with the updated instructions. Where available, give a fresh reader only the prompts and instructions. Compare actions and stopping points against the expected results. Use disposable inputs for executable steps. Check actual output and side effects. Simulate any step that would need new permission and label it clearly.
+6. If the wrong route wins, narrow the trigger. If the right route gives the wrong result, repair that step. Repeat the trials and run the project's checks and review. Report what was exercised, what was simulated and any unresolved failures.

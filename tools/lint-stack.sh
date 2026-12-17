@@ -11,6 +11,7 @@
 #   7. no personal name in skills (identity lives only in AGENTS.md "About me")
 #   8. shell scripts parse, and hook templates keep LF line endings
 #   9. known PowerShell pitfalls (e.g. [string](& cmd) can be null in PowerShell 5.1)
+#  10. every route has a request and an expected outcome in tools/skill-cases.md
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root" || exit 1
@@ -33,6 +34,7 @@ for dir in skills/*/; do
         continue
     fi
     front="$(sed -n '2,/^---[[:space:]]*$/p' "$file" | tr -d '\r')"
+    printf '%s\n' "$front" | grep -qxE -- '---[[:space:]]*' || fail "$file: unclosed frontmatter"
     name="$(printf '%s\n' "$front" | sed -n 's/^name:[[:space:]]*//p' | head -n 1)"
     desc="$(printf '%s\n' "$front" | sed -n 's/^description:[[:space:]]*//p' | head -n 1)"
 
@@ -92,6 +94,29 @@ if [ -f skills/dex-mode/SKILL.md ]; then
     done
 fi
 
+# Each route needs a concrete trial. Behaviour is evaluated by a fresh reader.
+if ! awk -F ' *[|] *' '
+    FNR == NR { routes[$1] = 1; next }
+    /^\|/ && $2 != "Route" && $2 !~ /^-+$/ {
+        if (NF != 5 || !($2 in routes) || $3 !~ /[^[:space:]]/ || $4 !~ /[^[:space:]]/) {
+            print "Invalid skill trial at line " FNR > "/dev/stderr"
+            bad = 1
+        }
+        seen[$2] = 1
+    }
+    END {
+        for (r in routes) if (!(r in seen)) {
+            print "Missing trial for " r > "/dev/stderr"
+            bad = 1
+        }
+        exit bad
+    }
+' - tools/skill-cases.md <<EOF
+$listed
+$table
+EOF
+then fail "check tools/skill-cases.md"; fi
+
 # ---- 7. No personal name in skills ---------------------------------------------
 me="$(sed -n 's/^- Name:[[:space:]]*\([A-Za-z][A-Za-z-]*\).*/\1/p' AGENTS.md | head -n 1)"
 if [ -n "$me" ]; then
@@ -103,7 +128,8 @@ else
 fi
 
 # ---- 8. Scripts ----------------------------------------------------------------
-for f in tools/templates/githooks/run-checks.sh tools/templates/githooks/pre-commit tools/templates/githooks/pre-push bin/dextack tools/*.sh .githooks/pre-commit .githooks/pre-push; do
+[ -f .githooks/run-checks.sh ] || fail "missing .githooks/run-checks.sh entry point for dextack check"
+for f in tools/templates/githooks/run-checks.sh tools/templates/githooks/pre-commit tools/templates/githooks/pre-push bin/dextack tools/*.sh .githooks/pre-commit .githooks/pre-push .githooks/run-checks.sh; do
     [ -f "$f" ] || continue
     sh -n "$f" 2>/dev/null || fail "$f has a shell syntax error"
     if grep -q "$(printf '\r')" "$f"; then fail "$f has Windows (CRLF) line endings; hooks need LF"; fi
