@@ -6,6 +6,8 @@
 
 # Hooks set these; a nested test repo must not inherit them.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY
+# Exercise ordinary hooks even when launched from the CLI's full scan.
+unset DEXTACK_CHECK_ALL
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tpl="$root/tools/templates/githooks"
@@ -17,6 +19,24 @@ ok()  { pass=$((pass + 1)); }
 bad() { printf 'test-hooks: FAIL %s\n' "$*" >&2; failed=$((failed + 1)); }
 
 cd "$tmp" || exit 1
+# Exercise the stack's own entry point without recursively running its test suite.
+(
+    set -e
+    mkdir stack
+    cd stack
+    git init -q .
+    mkdir -p .githooks tools/templates/githooks
+    cp "$root/.githooks/run-checks.sh" .githooks/
+    cp "$tpl/run-checks.sh" tools/templates/githooks/
+    printf 'touch fast\n' > .githooks/pre-commit.checks
+    printf 'touch full\nexit 1\n' > .githooks/pre-push.checks
+    sh .githooks/run-checks.sh pre-commit >/dev/null 2>&1
+    test -f fast
+    if sh .githooks/run-checks.sh pre-push >/dev/null 2>&1; then exit 1; fi
+    test -f full
+)
+if [ "$?" = 0 ]; then ok; else bad "stack runner must run both stages and propagate failures"; fi
+
 git init -q . && git config user.email test@example.invalid && git config user.name test && git config commit.gpgsign false
 mkdir .githooks && cp "$tpl/run-checks.sh" "$tpl/pre-commit" "$tpl/pre-push" .githooks/ && chmod +x .githooks/*
 git config core.hooksPath .githooks
@@ -65,6 +85,10 @@ if sh .githooks/pre-push </dev/null >/dev/null 2>&1; then bad "pre-push with a f
 printf 'echo full-ok\n' > .githooks/pre-push.checks
 printf 'k = "%s"\n' "$aws" > late.js && git add late.js && git commit -qm late --no-verify
 if DEXTACK_CHECK_ALL=1 sh .githooks/run-checks.sh pre-commit >/dev/null 2>&1; then bad "full scan missed a committed secret"; else ok; fi
+if log="$(sh .githooks/pre-push </dev/null 2>&1)"; then bad "ordinary pre-push missed a committed secret"
+elif printf '%s' "$log" | grep -qF "$aws"; then bad "pre-push printed a secret"
+elif printf '%s' "$log" | grep -qF 'late.js'; then ok
+else bad "pre-push failed without identifying the file"; fi
 
 if [ "$failed" -gt 0 ]; then
     printf 'test-hooks: %d passed, %d FAILED\n' "$pass" "$failed" >&2

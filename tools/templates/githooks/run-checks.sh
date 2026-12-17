@@ -2,7 +2,7 @@
 # Shift-left checks for this repo, installed by `dextack init`.
 #
 #   pre-commit: secret scan + the fast checks in .githooks/pre-commit.checks
-#   pre-push:   the full checks in .githooks/pre-push.checks (should match CI)
+#   pre-push:   tracked-file scan + full checks in .githooks/pre-push.checks
 #
 # Run by hand:  sh .githooks/run-checks.sh pre-commit   (or pre-push)
 # Everything:   dextack check
@@ -18,7 +18,8 @@ fail=0
 say() { printf '%s\n' "$*" >&2; }
 
 # ---- 1. Secret scan -----------------------------------------------------------
-# Runs before every commit, and on everything tracked when DEXTACK_CHECK_ALL=1.
+# Scan the tracked working tree before pushes and during manual full checks.
+if [ "$stage" = "pre-push" ]; then DEXTACK_CHECK_ALL=1; fi
 if [ "$stage" = "pre-commit" ] || [ -n "$DEXTACK_CHECK_ALL" ]; then
     if [ -n "$DEXTACK_CHECK_ALL" ]; then
         files="$(git ls-files)"
@@ -51,7 +52,12 @@ if [ "$stage" = "pre-commit" ] || [ -n "$DEXTACK_CHECK_ALL" ]; then
         fi
         if [ -n "$hits" ]; then
             say "dextack: possible secrets found:"
-            printf '%s\n' "$hits" | cut -c1-160 >&2
+            # Never echo matching content into logs.
+            if [ -n "$DEXTACK_CHECK_ALL" ]; then
+                printf '%s\n' "$hits" | cut -d: -f1 | sort -u >&2
+            else
+                say "Check the staged additions."
+            fi
             say "Remove them (use environment variables or a secret manager). If a line is safe, add 'dextack:allow' to it."
             fail=1
         fi

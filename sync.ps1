@@ -224,7 +224,7 @@ if (-not (Test-Path -LiteralPath $inbox) -and $PSCmdlet.ShouldProcess($inbox, 'C
 
 # Put the 'dextack' command on your PATH (user-level, no admin needed).
 $bin = Join-Path $Repo 'bin'
-$envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+$envKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', (-not $WhatIfPreference))
 try {
     $rawPath = [string]$envKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
     $pathParts = @($rawPath -split ';' | Where-Object { $_ })
@@ -235,7 +235,7 @@ try {
         }
     }
 } finally { $envKey.Close() }
-if ([Environment]::GetEnvironmentVariable('DEXTACK_HOME', 'User') -ne $Repo -and $PSCmdlet.ShouldProcess('DEXTACK_HOME', "Set to $Repo")) {
+if (([string][Environment]::GetEnvironmentVariable('DEXTACK_HOME', 'User')).TrimEnd('\/') -ne $Repo -and $PSCmdlet.ShouldProcess('DEXTACK_HOME', "Set to $Repo")) {
     # Setting this also tells Windows to refresh environment variables for new windows.
     [Environment]::SetEnvironmentVariable('DEXTACK_HOME', $Repo, 'User')
 }

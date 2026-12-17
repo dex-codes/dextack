@@ -502,7 +502,7 @@ function Invoke-Doctor {
         Ok "lives at $Repo"
         if (Get-Command dextack -ErrorAction SilentlyContinue) { Ok "'dextack' command is on PATH" }
         else { Bad "'dextack' isn't on PATH in this terminal: run sync.ps1, then open a new terminal" }
-        if ([Environment]::GetEnvironmentVariable('DEXTACK_HOME', 'User') -eq $Repo) { Ok 'DEXTACK_HOME is set' }
+        if (([string][Environment]::GetEnvironmentVariable('DEXTACK_HOME', 'User')).TrimEnd('\/') -eq $Repo) { Ok 'DEXTACK_HOME is set' }
         else { Bad 'DEXTACK_HOME is not set to this folder: run dextack sync' }
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Bad 'git is not on PATH' }
         elseif (Test-Path -LiteralPath (Join-Path $Repo '.git')) {

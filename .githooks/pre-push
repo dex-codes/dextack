@@ -1,3 +1,3 @@
 #!/bin/sh
 # dextack's own hook: linter, hook tests and PowerShell tests before every push of dextack.
-exec sh "$(git rev-parse --show-toplevel)/tools/templates/githooks/run-checks.sh" pre-push </dev/null
+exec sh "$(git rev-parse --show-toplevel)/.githooks/run-checks.sh" pre-push </dev/null

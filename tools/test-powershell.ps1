@@ -67,10 +67,11 @@ try {
     Check (("$(& git config --get core.hooksPath)").Trim() -eq '.githooks') 'dextack init did not turn the hooks on'
 
     # Running init again must change nothing.
-    $hashBefore = (Get-FileHash -LiteralPath (TmpPath 'AGENTS.md')).Hash
+    # Compare the small file byte for byte, even in shells without Get-FileHash.
+    $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes((TmpPath 'AGENTS.md')))
     $r = Invoke-Cli @('init')
     Check ($r.Code -eq 0) "second dextack init exited with $($r.Code):`n$($r.Out)"
-    Check ((Get-FileHash -LiteralPath (TmpPath 'AGENTS.md')).Hash -eq $hashBefore) 'second dextack init changed AGENTS.md'
+    Check ([Convert]::ToBase64String([IO.File]::ReadAllBytes((TmpPath 'AGENTS.md'))) -ceq $before) 'second dextack init changed AGENTS.md'
     $rules = [regex]::Matches([IO.File]::ReadAllText((TmpPath '.gitattributes')), '\.githooks/\*\* text eol=lf').Count
     Check ($rules -eq 1) ".gitattributes has the hooks rule $rules times (expected 1)"
 
